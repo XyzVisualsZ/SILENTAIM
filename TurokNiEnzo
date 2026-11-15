@@ -1,0 +1,871 @@
+-- Roblox Silent Aim Script with Whitelist System, Wall Check & Rainbow Credits
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+local LocalPlayer = Players.LocalPlayer
+local CurrentCamera = Workspace.CurrentCamera
+
+-- Global Feature State
+local State = {
+	Enabled = false,
+	WallCheck = false, -- Wall Check Toggle State
+	Tracers = false,
+	ShowFOV = false,
+	FOVRadius = 0,
+	TargetPart = "Head", -- Options: "Head", "UpperTorso", "LowerTorso"
+	Whitelist = {} -- Table of whitelisted Player UserIds
+}
+
+-- Color Palette (Cyan Theme)
+local Theme = {
+	Background = Color3.fromRGB(15, 23, 28),
+	Header = Color3.fromRGB(22, 33, 40),
+	Card = Color3.fromRGB(25, 38, 46),
+	PrimaryCyan = Color3.fromRGB(0, 210, 225),
+	DarkCyan = Color3.fromRGB(0, 140, 160),
+	Inactive = Color3.fromRGB(45, 60, 70),
+	TextPrimary = Color3.fromRGB(240, 248, 255),
+	TextSecondary = Color3.fromRGB(130, 160, 175),
+	OffRed = Color3.fromRGB(220, 70, 85)
+}
+
+-- ScreenGui Setup
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "CyanSilentAimGui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Helper UI Functions
+local function AddCorner(parent, radius)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, radius or 8)
+	corner.Parent = parent
+	return corner
+end
+
+local function AddStroke(parent, color, thickness)
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = color or Theme.PrimaryCyan
+	stroke.Thickness = thickness or 1
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Parent = parent
+	return stroke
+end
+
+-- Main Frame (Adjusted height to fit Wall Check)
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.new(0, 250, 0, 425)
+Frame.Position = UDim2.new(0.05, 0, 0.3, 0)
+Frame.BackgroundColor3 = Theme.Background
+Frame.BorderSizePixel = 0
+Frame.Active = true
+Frame.Parent = ScreenGui
+AddCorner(Frame, 10)
+AddStroke(Frame, Theme.PrimaryCyan, 1.5)
+
+-- Header Frame (Drag Handle)
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, 36)
+Header.BackgroundColor3 = Theme.Header
+Header.BorderSizePixel = 0
+Header.Parent = Frame
+AddCorner(Header, 10)
+
+local HeaderBottomFix = Instance.new("Frame")
+HeaderBottomFix.Size = UDim2.new(1, 0, 0, 10)
+HeaderBottomFix.Position = UDim2.new(0, 0, 1, -10)
+HeaderBottomFix.BackgroundColor3 = Theme.Header
+HeaderBottomFix.BorderSizePixel = 0
+HeaderBottomFix.Parent = Header
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, -20, 1, 0)
+Title.Position = UDim2.new(0, 12, 0, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "SILENT AIM"
+Title.TextColor3 = Theme.PrimaryCyan
+Title.TextSize = 13
+Title.Font = Enum.Font.GothamBold
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.Parent = Header
+
+-- Content Container
+local Container = Instance.new("Frame")
+Container.Size = UDim2.new(1, 0, 1, -36)
+Container.Position = UDim2.new(0, 0, 0, 36)
+Container.BackgroundTransparency = 1
+Container.Parent = Frame
+
+----------------------------------------------------
+-- UI ELEMENTS
+----------------------------------------------------
+
+-- 1. Toggle Button Card (Silent Aim)
+local ToggleBtn = Instance.new("TextButton")
+ToggleBtn.Size = UDim2.new(1, -24, 0, 38)
+ToggleBtn.Position = UDim2.new(0, 12, 0, 10)
+ToggleBtn.BackgroundColor3 = Theme.Card
+ToggleBtn.Text = ""
+ToggleBtn.AutoButtonColor = false
+ToggleBtn.Parent = Container
+AddCorner(ToggleBtn, 8)
+local BtnStroke = AddStroke(ToggleBtn, Theme.Inactive, 1)
+
+local ToggleLabel = Instance.new("TextLabel")
+ToggleLabel.Size = UDim2.new(0.6, 0, 1, 0)
+ToggleLabel.Position = UDim2.new(0, 12, 0, 0)
+ToggleLabel.BackgroundTransparency = 1
+ToggleLabel.Text = "Silent Aim"
+ToggleLabel.TextColor3 = Theme.TextPrimary
+ToggleLabel.TextSize = 12
+ToggleLabel.Font = Enum.Font.GothamMedium
+ToggleLabel.TextXAlignment = Enum.TextXAlignment.Left
+ToggleLabel.Parent = ToggleBtn
+
+local ToggleStatus = Instance.new("TextLabel")
+ToggleStatus.Size = UDim2.new(0.35, -12, 1, 0)
+ToggleStatus.Position = UDim2.new(0.65, 0, 0, 0)
+ToggleStatus.BackgroundTransparency = 1
+ToggleStatus.Text = "OFF"
+ToggleStatus.TextColor3 = Theme.OffRed
+ToggleStatus.TextSize = 11
+ToggleStatus.Font = Enum.Font.GothamBold
+ToggleStatus.TextXAlignment = Enum.TextXAlignment.Right
+ToggleStatus.Parent = ToggleBtn
+
+-- 2. Target Part Selection Dropdown Box
+local DropdownCard = Instance.new("Frame")
+DropdownCard.Size = UDim2.new(1, -24, 0, 38)
+DropdownCard.Position = UDim2.new(0, 12, 0, 56)
+DropdownCard.BackgroundColor3 = Theme.Card
+DropdownCard.ClipsDescendants = true
+DropdownCard.ZIndex = 5
+DropdownCard.Parent = Container
+AddCorner(DropdownCard, 8)
+AddStroke(DropdownCard, Theme.Inactive, 1)
+
+local DropdownBtn = Instance.new("TextButton")
+DropdownBtn.Size = UDim2.new(1, 0, 0, 38)
+DropdownBtn.BackgroundTransparency = 1
+DropdownBtn.Text = ""
+DropdownBtn.ZIndex = 6
+DropdownBtn.Parent = DropdownCard
+
+local DropTitle = Instance.new("TextLabel")
+DropTitle.Size = UDim2.new(0.5, 0, 0, 38)
+DropTitle.Position = UDim2.new(0, 12, 0, 0)
+DropTitle.BackgroundTransparency = 1
+DropTitle.Text = "Target Part"
+DropTitle.TextColor3 = Theme.TextSecondary
+DropTitle.TextSize = 12
+DropTitle.Font = Enum.Font.Gotham
+DropTitle.TextXAlignment = Enum.TextXAlignment.Left
+DropTitle.ZIndex = 6
+DropTitle.Parent = DropdownCard
+
+local DropSelected = Instance.new("TextLabel")
+DropSelected.Size = UDim2.new(0.5, -12, 0, 38)
+DropSelected.Position = UDim2.new(0.5, 0, 0, 0)
+DropSelected.BackgroundTransparency = 1
+DropSelected.Text = "HEAD v"
+DropSelected.TextColor3 = Theme.PrimaryCyan
+DropSelected.TextSize = 11
+DropSelected.Font = Enum.Font.GothamBold
+DropSelected.TextXAlignment = Enum.TextXAlignment.Right
+DropSelected.ZIndex = 6
+DropSelected.Parent = DropdownCard
+
+local PartOptions = {
+	{Name = "HEAD", Part = "Head"},
+	{Name = "UPPER TORSO", Part = "UpperTorso"},
+	{Name = "LOWER TORSO", Part = "LowerTorso"}
+}
+
+local DropExpanded = false
+local OptionButtons = {}
+
+for i, opt in ipairs(PartOptions) do
+	local optBtn = Instance.new("TextButton")
+	optBtn.Size = UDim2.new(1, -16, 0, 28)
+	optBtn.Position = UDim2.new(0, 8, 0, 38 + ((i - 1) * 32))
+	optBtn.BackgroundColor3 = Theme.Background
+	optBtn.Text = opt.Name
+	optBtn.TextColor3 = (opt.Part == State.TargetPart) and Theme.PrimaryCyan or Theme.TextPrimary
+	optBtn.Font = Enum.Font.GothamBold
+	optBtn.TextSize = 10
+	optBtn.ZIndex = 7
+	optBtn.Parent = DropdownCard
+	AddCorner(optBtn, 4)
+	
+	optBtn.MouseButton1Click:Connect(function()
+		State.TargetPart = opt.Part
+		DropSelected.Text = opt.Name .. " v"
+		for _, b in ipairs(OptionButtons) do
+			b.TextColor3 = Theme.TextPrimary
+		end
+		optBtn.TextColor3 = Theme.PrimaryCyan
+		
+		DropExpanded = false
+		DropdownCard.Size = UDim2.new(1, -24, 0, 38)
+	end)
+	
+	table.insert(OptionButtons, optBtn)
+end
+
+DropdownBtn.MouseButton1Click:Connect(function()
+	DropExpanded = not DropExpanded
+	if DropExpanded then
+		DropdownCard.Size = UDim2.new(1, -24, 0, 140)
+	else
+		DropdownCard.Size = UDim2.new(1, -24, 0, 38)
+	end
+end)
+
+-- 3. FOV Toggle Button Card
+local FOVToggleBtn = Instance.new("TextButton")
+FOVToggleBtn.Size = UDim2.new(1, -24, 0, 38)
+FOVToggleBtn.Position = UDim2.new(0, 12, 0, 102)
+FOVToggleBtn.BackgroundColor3 = Theme.Card
+FOVToggleBtn.Text = ""
+FOVToggleBtn.AutoButtonColor = false
+FOVToggleBtn.Parent = Container
+AddCorner(FOVToggleBtn, 8)
+local FOVBtnStroke = AddStroke(FOVToggleBtn, Theme.Inactive, 1)
+
+local FOVToggleLabel = Instance.new("TextLabel")
+FOVToggleLabel.Size = UDim2.new(0.6, 0, 1, 0)
+FOVToggleLabel.Position = UDim2.new(0, 12, 0, 0)
+FOVToggleLabel.BackgroundTransparency = 1
+FOVToggleLabel.Text = "Show FOV"
+FOVToggleLabel.TextColor3 = Theme.TextPrimary
+FOVToggleLabel.TextSize = 12
+FOVToggleLabel.Font = Enum.Font.GothamMedium
+FOVToggleLabel.TextXAlignment = Enum.TextXAlignment.Left
+FOVToggleLabel.Parent = FOVToggleBtn
+
+local FOVToggleStatus = Instance.new("TextLabel")
+FOVToggleStatus.Size = UDim2.new(0.35, -12, 1, 0)
+FOVToggleStatus.Position = UDim2.new(0.65, 0, 0, 0)
+FOVToggleStatus.BackgroundTransparency = 1
+FOVToggleStatus.Text = "OFF"
+FOVToggleStatus.TextColor3 = Theme.OffRed
+FOVToggleStatus.TextSize = 11
+FOVToggleStatus.Font = Enum.Font.GothamBold
+FOVToggleStatus.TextXAlignment = Enum.TextXAlignment.Right
+FOVToggleStatus.Parent = FOVToggleBtn
+
+-- 4. FOV Radius Slider
+local SliderContainer = Instance.new("Frame")
+SliderContainer.Size = UDim2.new(1, -24, 0, 54)
+SliderContainer.Position = UDim2.new(0, 12, 0, 148)
+SliderContainer.BackgroundColor3 = Theme.Card
+SliderContainer.BorderSizePixel = 0
+SliderContainer.Parent = Container
+AddCorner(SliderContainer, 8)
+AddStroke(SliderContainer, Theme.Inactive, 1)
+
+local SliderTitle = Instance.new("TextLabel")
+SliderTitle.Size = UDim2.new(0.5, 0, 0, 24)
+SliderTitle.Position = UDim2.new(0, 12, 0, 2)
+SliderTitle.BackgroundTransparency = 1
+SliderTitle.Text = "FOV Radius"
+SliderTitle.TextColor3 = Theme.TextSecondary
+SliderTitle.TextSize = 11
+SliderTitle.Font = Enum.Font.Gotham
+SliderTitle.TextXAlignment = Enum.TextXAlignment.Left
+SliderTitle.Parent = SliderContainer
+
+local SliderValue = Instance.new("TextLabel")
+SliderValue.Size = UDim2.new(0.5, -12, 0, 24)
+SliderValue.Position = UDim2.new(0.5, 0, 0, 2)
+SliderValue.BackgroundTransparency = 1
+SliderValue.Text = "0"
+SliderValue.TextColor3 = Theme.PrimaryCyan
+SliderValue.TextSize = 12
+SliderValue.Font = Enum.Font.GothamBold
+SliderValue.TextXAlignment = Enum.TextXAlignment.Right
+SliderValue.Parent = SliderContainer
+
+local SliderTrack = Instance.new("Frame")
+SliderTrack.Size = UDim2.new(1, -24, 0, 8)
+SliderTrack.Position = UDim2.new(0, 12, 0, 32)
+SliderTrack.BackgroundColor3 = Theme.Inactive
+SliderTrack.BorderSizePixel = 0
+SliderTrack.Parent = SliderContainer
+AddCorner(SliderTrack, 4)
+
+local SliderFill = Instance.new("Frame")
+SliderFill.Size = UDim2.new(0, 0, 1, 0)
+SliderFill.BackgroundColor3 = Theme.PrimaryCyan
+SliderFill.BorderSizePixel = 0
+SliderFill.Parent = SliderTrack
+AddCorner(SliderFill, 4)
+
+-- 5. Tracers Toggle Card
+local TracerBtn = Instance.new("TextButton")
+TracerBtn.Size = UDim2.new(1, -24, 0, 38)
+TracerBtn.Position = UDim2.new(0, 12, 0, 210)
+TracerBtn.BackgroundColor3 = Theme.Card
+TracerBtn.Text = ""
+TracerBtn.AutoButtonColor = false
+TracerBtn.Parent = Container
+AddCorner(TracerBtn, 8)
+local TracerBtnStroke = AddStroke(TracerBtn, Theme.Inactive, 1)
+
+local TracerLabel = Instance.new("TextLabel")
+TracerLabel.Size = UDim2.new(0.6, 0, 1, 0)
+TracerLabel.Position = UDim2.new(0, 12, 0, 0)
+TracerLabel.BackgroundTransparency = 1
+TracerLabel.Text = "Tracers"
+TracerLabel.TextColor3 = Theme.TextPrimary
+TracerLabel.TextSize = 12
+TracerLabel.Font = Enum.Font.GothamMedium
+TracerLabel.TextXAlignment = Enum.TextXAlignment.Left
+TracerLabel.Parent = TracerBtn
+
+local TracerStatus = Instance.new("TextLabel")
+TracerStatus.Size = UDim2.new(0.35, -12, 1, 0)
+TracerStatus.Position = UDim2.new(0.65, 0, 0, 0)
+TracerStatus.BackgroundTransparency = 1
+TracerStatus.Text = "OFF"
+TracerStatus.TextColor3 = Theme.OffRed
+TracerStatus.TextSize = 11
+TracerStatus.Font = Enum.Font.GothamBold
+TracerStatus.TextXAlignment = Enum.TextXAlignment.Right
+TracerStatus.Parent = TracerBtn
+
+-- 6. Wall Check Toggle Card
+local WallCheckBtn = Instance.new("TextButton")
+WallCheckBtn.Size = UDim2.new(1, -24, 0, 38)
+WallCheckBtn.Position = UDim2.new(0, 12, 0, 256)
+WallCheckBtn.BackgroundColor3 = Theme.Card
+WallCheckBtn.Text = ""
+WallCheckBtn.AutoButtonColor = false
+WallCheckBtn.Parent = Container
+AddCorner(WallCheckBtn, 8)
+local WallCheckBtnStroke = AddStroke(WallCheckBtn, Theme.Inactive, 1)
+
+local WallCheckLabel = Instance.new("TextLabel")
+WallCheckLabel.Size = UDim2.new(0.6, 0, 1, 0)
+WallCheckLabel.Position = UDim2.new(0, 12, 0, 0)
+WallCheckLabel.BackgroundTransparency = 1
+WallCheckLabel.Text = "Wall Check"
+WallCheckLabel.TextColor3 = Theme.TextPrimary
+WallCheckLabel.TextSize = 12
+WallCheckLabel.Font = Enum.Font.GothamMedium
+WallCheckLabel.TextXAlignment = Enum.TextXAlignment.Left
+WallCheckLabel.Parent = WallCheckBtn
+
+local WallCheckStatus = Instance.new("TextLabel")
+WallCheckStatus.Size = UDim2.new(0.35, -12, 1, 0)
+WallCheckStatus.Position = UDim2.new(0.65, 0, 0, 0)
+WallCheckStatus.BackgroundTransparency = 1
+WallCheckStatus.Text = "OFF"
+WallCheckStatus.TextColor3 = Theme.OffRed
+WallCheckStatus.TextSize = 11
+WallCheckStatus.Font = Enum.Font.GothamBold
+WallCheckStatus.TextXAlignment = Enum.TextXAlignment.Right
+WallCheckStatus.Parent = WallCheckBtn
+
+-- Disclaimer Small Text above Player List
+local WhitelistDisclaimer = Instance.new("TextLabel")
+WhitelistDisclaimer.Size = UDim2.new(1, -24, 0, 12)
+WhitelistDisclaimer.Position = UDim2.new(0, 12, 0, 301)
+WhitelistDisclaimer.BackgroundTransparency = 1
+WhitelistDisclaimer.Text = "WHITELIST CAN'T BE AFFECTED"
+WhitelistDisclaimer.TextColor3 = Theme.TextSecondary
+WhitelistDisclaimer.TextSize = 8
+WhitelistDisclaimer.Font = Enum.Font.GothamBold
+WhitelistDisclaimer.TextXAlignment = Enum.TextXAlignment.Center
+WhitelistDisclaimer.Parent = Container
+
+-- 7. Player List Toggle Button
+local PlayerListBtn = Instance.new("TextButton")
+PlayerListBtn.Size = UDim2.new(1, -24, 0, 38)
+PlayerListBtn.Position = UDim2.new(0, 12, 0, 317)
+PlayerListBtn.BackgroundColor3 = Theme.Card
+PlayerListBtn.Text = ""
+PlayerListBtn.AutoButtonColor = false
+PlayerListBtn.Parent = Container
+AddCorner(PlayerListBtn, 8)
+local PlayerListBtnStroke = AddStroke(PlayerListBtn, Theme.Inactive, 1)
+
+local PlayerListLabel = Instance.new("TextLabel")
+PlayerListLabel.Size = UDim2.new(0.6, 0, 1, 0)
+PlayerListLabel.Position = UDim2.new(0, 12, 0, 0)
+PlayerListLabel.BackgroundTransparency = 1
+PlayerListLabel.Text = "Player List"
+PlayerListLabel.TextColor3 = Theme.TextPrimary
+PlayerListLabel.TextSize = 12
+PlayerListLabel.Font = Enum.Font.GothamMedium
+PlayerListLabel.TextXAlignment = Enum.TextXAlignment.Left
+PlayerListLabel.Parent = PlayerListBtn
+
+local PlayerListStatus = Instance.new("TextLabel")
+PlayerListStatus.Size = UDim2.new(0.35, -12, 1, 0)
+PlayerListStatus.Position = UDim2.new(0.65, 0, 0, 0)
+PlayerListStatus.BackgroundTransparency = 1
+PlayerListStatus.Text = "SHOW >"
+PlayerListStatus.TextColor3 = Theme.TextSecondary
+PlayerListStatus.TextSize = 11
+PlayerListStatus.Font = Enum.Font.GothamBold
+PlayerListStatus.TextXAlignment = Enum.TextXAlignment.Right
+PlayerListStatus.Parent = PlayerListBtn
+
+-- Rainbow Bottom Credits Label
+local CreditsLabel = Instance.new("TextLabel")
+CreditsLabel.Size = UDim2.new(1, 0, 0, 14)
+CreditsLabel.Position = UDim2.new(0, 0, 1, -20)
+CreditsLabel.BackgroundTransparency = 1
+CreditsLabel.Text = "Made By Repo/Enzo"
+CreditsLabel.TextSize = 10
+CreditsLabel.Font = Enum.Font.GothamBold
+CreditsLabel.TextXAlignment = Enum.TextXAlignment.Center
+CreditsLabel.Parent = Container
+
+-- Animated Rainbow Effect for Credits
+local hue = 0
+RunService.RenderStepped:Connect(function(dt)
+	hue = (hue + (dt * 0.4)) % 1
+	CreditsLabel.TextColor3 = Color3.fromHSV(hue, 0.8, 1)
+end)
+
+----------------------------------------------------
+-- SIDE PANEL PLAYER LIST GUI
+----------------------------------------------------
+local PlayerListFrame = Instance.new("Frame")
+PlayerListFrame.Size = UDim2.new(0, 220, 0, 425)
+PlayerListFrame.Position = UDim2.new(1, 10, 0, 0)
+PlayerListFrame.BackgroundColor3 = Theme.Background
+PlayerListFrame.BorderSizePixel = 0
+PlayerListFrame.Visible = false
+PlayerListFrame.Parent = Frame
+AddCorner(PlayerListFrame, 10)
+AddStroke(PlayerListFrame, Theme.PrimaryCyan, 1.5)
+
+local PLHeader = Instance.new("Frame")
+PLHeader.Size = UDim2.new(1, 0, 0, 36)
+PLHeader.BackgroundColor3 = Theme.Header
+PLHeader.BorderSizePixel = 0
+PLHeader.Parent = PlayerListFrame
+AddCorner(PLHeader, 10)
+
+local PLHeaderFix = Instance.new("Frame")
+PLHeaderFix.Size = UDim2.new(1, 0, 0, 10)
+PLHeaderFix.Position = UDim2.new(0, 0, 1, -10)
+PLHeaderFix.BackgroundColor3 = Theme.Header
+PLHeaderFix.BorderSizePixel = 0
+PLHeaderFix.Parent = PLHeader
+
+local PLTitle = Instance.new("TextLabel")
+PLTitle.Size = UDim2.new(1, -20, 1, 0)
+PLTitle.Position = UDim2.new(0, 12, 0, 0)
+PLTitle.BackgroundTransparency = 1
+PLTitle.Text = "PLAYERS (0 WHITELISTED)"
+PLTitle.TextColor3 = Theme.PrimaryCyan
+PLTitle.TextSize = 11
+PLTitle.Font = Enum.Font.GothamBold
+PLTitle.TextXAlignment = Enum.TextXAlignment.Left
+PLTitle.Parent = PLHeader
+
+local PLScroll = Instance.new("ScrollingFrame")
+PLScroll.Size = UDim2.new(1, -16, 1, -48)
+PLScroll.Position = UDim2.new(0, 8, 0, 42)
+PLScroll.BackgroundTransparency = 1
+PLScroll.BorderSizePixel = 0
+PLScroll.ScrollBarThickness = 3
+PLScroll.ScrollBarImageColor3 = Theme.PrimaryCyan
+PLScroll.Parent = PlayerListFrame
+
+local UIListLayout = Instance.new("UIListLayout")
+UIListLayout.Padding = UDim.new(0, 6)
+UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+UIListLayout.Parent = PLScroll
+
+local function RefreshPlayerList()
+	for _, child in ipairs(PLScroll:GetChildren()) do
+		if child:IsA("TextButton") then child:Destroy() end
+	end
+
+	local allPlayers = Players:GetPlayers()
+	local whitelistedCount = 0
+	for _ in pairs(State.Whitelist) do
+		whitelistedCount = whitelistedCount + 1
+	end
+
+	PLTitle.Text = string.format("PLAYERS (%d WHITELISTED)", whitelistedCount)
+
+	for _, p in ipairs(allPlayers) do
+		local isWhitelisted = State.Whitelist[p.UserId] or false
+
+		local card = Instance.new("TextButton")
+		card.Size = UDim2.new(1, -6, 0, 36)
+		card.BackgroundColor3 = isWhitelisted and Theme.DarkCyan or Theme.Card
+		card.BorderSizePixel = 0
+		card.Text = ""
+		card.AutoButtonColor = false
+		card.Parent = PLScroll
+		AddCorner(card, 6)
+
+		local cardStroke = AddStroke(card, isWhitelisted and Theme.PrimaryCyan or Theme.Inactive, 1)
+
+		-- Avatar Thumbnail
+		local avatar = Instance.new("ImageLabel")
+		avatar.Size = UDim2.new(0, 26, 0, 26)
+		avatar.Position = UDim2.new(0, 5, 0.5, -13)
+		avatar.BackgroundTransparency = 1
+		avatar.Image = Players:GetUserThumbnailAsync(p.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size420x420)
+		avatar.Parent = card
+		AddCorner(avatar, 13)
+
+		-- Name
+		local pName = Instance.new("TextLabel")
+		pName.Size = UDim2.new(1, -75, 0, 16)
+		pName.Position = UDim2.new(0, 36, 0, 3)
+		pName.BackgroundTransparency = 1
+		pName.Text = p.DisplayName
+		pName.TextColor3 = isWhitelisted and Theme.TextPrimary or ((p == LocalPlayer) and Theme.PrimaryCyan or Theme.TextPrimary)
+		pName.TextSize = 11
+		pName.Font = Enum.Font.GothamBold
+		pName.TextXAlignment = Enum.TextXAlignment.Left
+		pName.TextTruncate = Enum.TextTruncate.AtEnd
+		pName.Parent = card
+
+		-- Username Tag
+		local pUser = Instance.new("TextLabel")
+		pUser.Size = UDim2.new(1, -75, 0, 14)
+		pUser.Position = UDim2.new(0, 36, 0, 18)
+		pUser.BackgroundTransparency = 1
+		pUser.Text = "@" .. p.Name
+		pUser.TextColor3 = isWhitelisted and Theme.TextPrimary or Theme.TextSecondary
+		pUser.TextSize = 9
+		pUser.Font = Enum.Font.Gotham
+		pUser.TextXAlignment = Enum.TextXAlignment.Left
+		pUser.TextTruncate = Enum.TextTruncate.AtEnd
+		pUser.Parent = card
+
+		-- Whitelist Tag Indicator
+		local statusTag = Instance.new("TextLabel")
+		statusTag.Size = UDim2.new(0, 32, 0, 20)
+		statusTag.Position = UDim2.new(1, -36, 0.5, -10)
+		statusTag.BackgroundTransparency = 1
+		statusTag.Text = isWhitelisted and "[X]" or "[ ]"
+		statusTag.TextColor3 = isWhitelisted and Theme.PrimaryCyan or Theme.Inactive
+		statusTag.TextSize = 10
+		statusTag.Font = Enum.Font.GothamBold
+		statusTag.TextXAlignment = Enum.TextXAlignment.Center
+		statusTag.Parent = card
+
+		-- Selection & Deselection Toggle Logic
+		card.MouseButton1Click:Connect(function()
+			if State.Whitelist[p.UserId] then
+				State.Whitelist[p.UserId] = nil -- Deselect / Un-whitelist
+			else
+				State.Whitelist[p.UserId] = true -- Select / Whitelist
+			end
+			RefreshPlayerList()
+		end)
+	end
+
+	PLScroll.CanvasSize = UDim2.new(0, 0, 0, UIListLayout.AbsoluteContentSize.Y + 10)
+end
+
+-- Auto Update Player List Events
+Players.PlayerAdded:Connect(function() if PlayerListFrame.Visible then RefreshPlayerList() end end)
+Players.PlayerRemoving:Connect(function(p) 
+	State.Whitelist[p.UserId] = nil 
+	if PlayerListFrame.Visible then RefreshPlayerList() end 
+end)
+
+PlayerListBtn.MouseButton1Click:Connect(function()
+	PlayerListFrame.Visible = not PlayerListFrame.Visible
+	if PlayerListFrame.Visible then
+		PlayerListStatus.Text = "< HIDE"
+		PlayerListStatus.TextColor3 = Theme.PrimaryCyan
+		PlayerListBtnStroke.Color = Theme.PrimaryCyan
+		RefreshPlayerList()
+	else
+		PlayerListStatus.Text = "SHOW >"
+		PlayerListStatus.TextColor3 = Theme.TextSecondary
+		PlayerListBtnStroke.Color = Theme.Inactive
+	end
+end)
+
+----------------------------------------------------
+-- DRAGGING LOGIC
+----------------------------------------------------
+local guiDragging = false
+local dragInput, dragStart, startPos
+
+Header.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		guiDragging = true
+		dragStart = input.Position
+		startPos = Frame.Position
+		
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				guiDragging = false
+			end
+		end)
+	end
+end)
+
+Header.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+		dragInput = input
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if input == dragInput and guiDragging then
+		local delta = input.Position - dragStart
+		Frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+	end
+end)
+
+----------------------------------------------------
+-- SILENT AIM & CORE MECHANICS
+----------------------------------------------------
+
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Thickness = 1.5
+FOVCircle.Color = Theme.PrimaryCyan
+FOVCircle.Filled = false
+FOVCircle.Visible = false
+
+local TracerLine = Drawing.new("Line")
+TracerLine.Thickness = 0.8
+TracerLine.Color = Theme.PrimaryCyan
+TracerLine.Transparency = 1
+TracerLine.Visible = false
+
+local TargetTargetPart = nil
+local CurrentToolName = nil
+local NamecallHook = nil
+
+RunService.Heartbeat:Connect(function()
+	local viewportCenter = CurrentCamera.ViewportSize / 2
+	FOVCircle.Position = viewportCenter
+	FOVCircle.Radius = State.FOVRadius
+	FOVCircle.Visible = State.ShowFOV and (State.FOVRadius > 0)
+
+	if State.Tracers and TargetTargetPart then
+		local pos, onScreen = CurrentCamera:WorldToViewportPoint(TargetTargetPart.Position)
+		if onScreen then
+			TracerLine.From = viewportCenter
+			TracerLine.To = Vector2.new(pos.X, pos.Y)
+			TracerLine.Visible = true
+		else
+			TracerLine.Visible = false
+		end
+	else
+		TracerLine.Visible = false
+	end
+end)
+
+-- Raycast Wall Check Function
+local function IsVisible(targetPart, targetCharacter)
+	if not LocalPlayer.Character then return false end
+	
+	local raycastParams = RaycastParams.new()
+	raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+	raycastParams.FilterDescendantsInstances = {LocalPlayer.Character, targetCharacter}
+	raycastParams.IgnoreWater = true
+	
+	local origin = CurrentCamera.CFrame.Position
+	local direction = targetPart.Position - origin
+	local result = Workspace:Raycast(origin, direction, raycastParams)
+	
+	-- If result is nil, no wall/obstacle is blocking line of sight
+	return result == nil
+end
+
+local function DirectionCalculation(origin, targetPos, spread)
+	local dir = (targetPos - origin).Unit
+	if spread and spread > 0 then
+		local offsetFactor = spread * ((targetPos - origin).Magnitude / 100)
+		dir = ((targetPos + Vector3.new(
+			math.random(-offsetFactor * 1000, offsetFactor * 1000) / 1000,
+			math.random(-offsetFactor * 1000, offsetFactor * 1000) / 1000,
+			math.random(-offsetFactor * 1000, offsetFactor * 1000) / 1000
+		)) - origin).Unit
+	end
+	return dir * 1000
+end
+
+local RaycastDefinition = {ArgCountRequired = 3, Args = {"Instance", "Vector3", "Vector3", "RaycastParams"}}
+
+local function ValidateRaycastArgs(args, schema)
+	if #args < schema.ArgCountRequired then return false end
+	local matchCount = 0
+	for idx, val in next, args do
+		if typeof(val) == schema.Args[idx] then
+			matchCount = matchCount + 1
+		end
+	end
+	return matchCount >= schema.ArgCountRequired
+end
+
+-- Target Acquisition Loop (Filters Whitelisted Players & Wall Obstacles)
+RunService.RenderStepped:Connect(function()
+	if not State.Enabled then return end
+	
+	local closestDist = math.huge
+	local centerScreen = Vector2.new(CurrentCamera.ViewportSize.X / 2, CurrentCamera.ViewportSize.Y / 2)
+	TargetTargetPart = nil
+
+	for _, player in ipairs(Players:GetPlayers()) do
+		-- Skip Self AND Whitelisted Players
+		if player ~= LocalPlayer and not State.Whitelist[player.UserId] and player.Character then
+			local targetPart = player.Character:FindFirstChild(State.TargetPart)
+			local humanoid = player.Character:FindFirstChild("Humanoid")
+			
+			if targetPart and humanoid and humanoid.Health > 0 then
+				local screenPos, onScreen = CurrentCamera:WorldToViewportPoint(targetPart.Position)
+				if onScreen then
+					local dist = (Vector2.new(screenPos.X, screenPos.Y) - centerScreen).Magnitude
+					if dist < closestDist and (State.FOVRadius == 0 or dist <= State.FOVRadius) then
+						-- Wall Check Verification
+						if not State.WallCheck or IsVisible(targetPart, player.Character) then
+							closestDist = dist
+							TargetTargetPart = targetPart
+						end
+					end
+				end
+			end
+		end
+	end
+end)
+
+LocalPlayer.CharacterAdded:Connect(function(char)
+	char.ChildAdded:Connect(function(child)
+		if child:IsA("Tool") then CurrentToolName = child.Name end
+	end)
+	char.ChildRemoved:Connect(function(child)
+		if child:IsA("Tool") then CurrentToolName = nil end
+	end)
+end)
+
+if LocalPlayer.Character then
+	for _, child in ipairs(LocalPlayer.Character:GetChildren()) do
+		if child:IsA("Tool") then
+			CurrentToolName = child.Name
+			break
+		end
+	end
+end
+
+local function SetSilentAim(enabled)
+	State.Enabled = enabled
+	if enabled then
+		if NamecallHook then return end
+		NamecallHook = hookmetamethod(game, "__namecall", newcclosure(function(...)
+			local method = getnamecallmethod()
+			local args = {...}
+
+			if args[1] == Workspace and not checkcaller() and TargetTargetPart and method == "Raycast" and ValidateRaycastArgs(args, RaycastDefinition) then
+				local origin = args[2]
+				if CurrentToolName == "Double Barrel" or CurrentToolName == "Tactical Shotgun" then
+					args[3] = DirectionCalculation(origin, TargetTargetPart.Position, 6)
+				else
+					args[3] = DirectionCalculation(origin, TargetTargetPart.Position)
+				end
+				return NamecallHook(unpack(args))
+			end
+
+			return NamecallHook(...)
+		end))
+	else
+		if NamecallHook then
+			hookmetamethod(game, "__namecall", NamecallHook)
+			NamecallHook = nil
+		end
+		TargetTargetPart = nil
+	end
+end
+
+----------------------------------------------------
+-- UI INTERACTION BINDINGS
+----------------------------------------------------
+
+ToggleBtn.MouseButton1Click:Connect(function()
+	local newState = not State.Enabled
+	SetSilentAim(newState)
+	if newState then
+		ToggleStatus.Text = "ACTIVE"
+		ToggleStatus.TextColor3 = Theme.PrimaryCyan
+		BtnStroke.Color = Theme.PrimaryCyan
+	else
+		ToggleStatus.Text = "OFF"
+		ToggleStatus.TextColor3 = Theme.OffRed
+		BtnStroke.Color = Theme.Inactive
+	end
+end)
+
+FOVToggleBtn.MouseButton1Click:Connect(function()
+	State.ShowFOV = not State.ShowFOV
+	if State.ShowFOV then
+		FOVToggleStatus.Text = "ACTIVE"
+		FOVToggleStatus.TextColor3 = Theme.PrimaryCyan
+		FOVBtnStroke.Color = Theme.PrimaryCyan
+	else
+		FOVToggleStatus.Text = "OFF"
+		FOVToggleStatus.TextColor3 = Theme.OffRed
+		FOVBtnStroke.Color = Theme.Inactive
+	end
+end)
+
+TracerBtn.MouseButton1Click:Connect(function()
+	State.Tracers = not State.Tracers
+	if State.Tracers then
+		TracerStatus.Text = "ACTIVE"
+		TracerStatus.TextColor3 = Theme.PrimaryCyan
+		TracerBtnStroke.Color = Theme.PrimaryCyan
+	else
+		TracerStatus.Text = "OFF"
+		TracerStatus.TextColor3 = Theme.OffRed
+		TracerBtnStroke.Color = Theme.Inactive
+	end
+end)
+
+WallCheckBtn.MouseButton1Click:Connect(function()
+	State.WallCheck = not State.WallCheck
+	if State.WallCheck then
+		WallCheckStatus.Text = "ACTIVE"
+		WallCheckStatus.TextColor3 = Theme.PrimaryCyan
+		WallCheckBtnStroke.Color = Theme.PrimaryCyan
+	else
+		WallCheckStatus.Text = "OFF"
+		WallCheckStatus.TextColor3 = Theme.OffRed
+		WallCheckBtnStroke.Color = Theme.Inactive
+	end
+end)
+
+local sliderDragging = false
+local function UpdateSlider(input)
+	local pos = math.clamp((input.Position.X - SliderTrack.AbsolutePosition.X) / SliderTrack.AbsoluteSize.X, 0, 1)
+	SliderFill.Size = UDim2.new(pos, 0, 1, 0)
+	State.FOVRadius = math.round(pos * 500)
+	SliderValue.Text = tostring(State.FOVRadius)
+end
+
+SliderTrack.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		sliderDragging = true
+		UpdateSlider(input)
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		sliderDragging = false
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if sliderDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		UpdateSlider(input)
+	end
+end)
