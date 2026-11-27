@@ -1,4 +1,4 @@
--- Roblox Silent Aim Script with Whitelist System, Wall Check & Rainbow Credits
+-- Roblox Silent Aim Script with Wall Check & Rainbow Credits
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -13,9 +13,15 @@ local State = {
 	Tracers = false,
 	ShowFOV = false,
 	FOVRadius = 0,
-	TargetPart = "Head", -- Options: "Head", "UpperTorso", "LowerTorso"
-	Whitelist = {} -- Table of whitelisted Player UserIds
+	AimYOffset = 26, -- Nudged slightly up so the white crosshair dot sits dead-center
+	TargetPart = "Head" -- Options: "Head", "UpperTorso", "LowerTorso"
 }
+
+-- Helper: Center point adjusted to match the white crosshair dot
+local function GetAimCenter()
+	local center = CurrentCamera.ViewportSize / 2
+	return Vector2.new(center.X, center.Y + (State.AimYOffset or 0))
+end
 
 -- Color Palette (Cyan Theme)
 local Theme = {
@@ -53,9 +59,9 @@ local function AddStroke(parent, color, thickness)
 	return stroke
 end
 
--- Main Frame (Adjusted height to fit Wall Check)
+-- Main Frame (Adjusted height after removing whitelist & player list)
 local Frame = Instance.new("Frame")
-Frame.Size = UDim2.new(0, 250, 0, 425)
+Frame.Size = UDim2.new(0, 250, 0, 365)
 Frame.Position = UDim2.new(0.05, 0, 0.3, 0)
 Frame.BackgroundColor3 = Theme.Background
 Frame.BorderSizePixel = 0
@@ -197,7 +203,7 @@ for i, opt in ipairs(PartOptions) do
 	optBtn.ZIndex = 7
 	optBtn.Parent = DropdownCard
 	AddCorner(optBtn, 4)
-	
+
 	optBtn.MouseButton1Click:Connect(function()
 		State.TargetPart = opt.Part
 		DropSelected.Text = opt.Name .. " v"
@@ -205,11 +211,11 @@ for i, opt in ipairs(PartOptions) do
 			b.TextColor3 = Theme.TextPrimary
 		end
 		optBtn.TextColor3 = Theme.PrimaryCyan
-		
+
 		DropExpanded = false
 		DropdownCard.Size = UDim2.new(1, -24, 0, 38)
 	end)
-	
+
 	table.insert(OptionButtons, optBtn)
 end
 
@@ -368,51 +374,6 @@ WallCheckStatus.Font = Enum.Font.GothamBold
 WallCheckStatus.TextXAlignment = Enum.TextXAlignment.Right
 WallCheckStatus.Parent = WallCheckBtn
 
--- Disclaimer Small Text above Player List
-local WhitelistDisclaimer = Instance.new("TextLabel")
-WhitelistDisclaimer.Size = UDim2.new(1, -24, 0, 12)
-WhitelistDisclaimer.Position = UDim2.new(0, 12, 0, 301)
-WhitelistDisclaimer.BackgroundTransparency = 1
-WhitelistDisclaimer.Text = "WHITELIST CAN'T BE AFFECTED"
-WhitelistDisclaimer.TextColor3 = Theme.TextSecondary
-WhitelistDisclaimer.TextSize = 8
-WhitelistDisclaimer.Font = Enum.Font.GothamBold
-WhitelistDisclaimer.TextXAlignment = Enum.TextXAlignment.Center
-WhitelistDisclaimer.Parent = Container
-
--- 7. Player List Toggle Button
-local PlayerListBtn = Instance.new("TextButton")
-PlayerListBtn.Size = UDim2.new(1, -24, 0, 38)
-PlayerListBtn.Position = UDim2.new(0, 12, 0, 317)
-PlayerListBtn.BackgroundColor3 = Theme.Card
-PlayerListBtn.Text = ""
-PlayerListBtn.AutoButtonColor = false
-PlayerListBtn.Parent = Container
-AddCorner(PlayerListBtn, 8)
-local PlayerListBtnStroke = AddStroke(PlayerListBtn, Theme.Inactive, 1)
-
-local PlayerListLabel = Instance.new("TextLabel")
-PlayerListLabel.Size = UDim2.new(0.6, 0, 1, 0)
-PlayerListLabel.Position = UDim2.new(0, 12, 0, 0)
-PlayerListLabel.BackgroundTransparency = 1
-PlayerListLabel.Text = "Player List"
-PlayerListLabel.TextColor3 = Theme.TextPrimary
-PlayerListLabel.TextSize = 12
-PlayerListLabel.Font = Enum.Font.GothamMedium
-PlayerListLabel.TextXAlignment = Enum.TextXAlignment.Left
-PlayerListLabel.Parent = PlayerListBtn
-
-local PlayerListStatus = Instance.new("TextLabel")
-PlayerListStatus.Size = UDim2.new(0.35, -12, 1, 0)
-PlayerListStatus.Position = UDim2.new(0.65, 0, 0, 0)
-PlayerListStatus.BackgroundTransparency = 1
-PlayerListStatus.Text = "SHOW >"
-PlayerListStatus.TextColor3 = Theme.TextSecondary
-PlayerListStatus.TextSize = 11
-PlayerListStatus.Font = Enum.Font.GothamBold
-PlayerListStatus.TextXAlignment = Enum.TextXAlignment.Right
-PlayerListStatus.Parent = PlayerListBtn
-
 -- Rainbow Bottom Credits Label
 local CreditsLabel = Instance.new("TextLabel")
 CreditsLabel.Size = UDim2.new(1, 0, 0, 14)
@@ -432,167 +393,6 @@ RunService.RenderStepped:Connect(function(dt)
 end)
 
 ----------------------------------------------------
--- SIDE PANEL PLAYER LIST GUI
-----------------------------------------------------
-local PlayerListFrame = Instance.new("Frame")
-PlayerListFrame.Size = UDim2.new(0, 220, 0, 425)
-PlayerListFrame.Position = UDim2.new(1, 10, 0, 0)
-PlayerListFrame.BackgroundColor3 = Theme.Background
-PlayerListFrame.BorderSizePixel = 0
-PlayerListFrame.Visible = false
-PlayerListFrame.Parent = Frame
-AddCorner(PlayerListFrame, 10)
-AddStroke(PlayerListFrame, Theme.PrimaryCyan, 1.5)
-
-local PLHeader = Instance.new("Frame")
-PLHeader.Size = UDim2.new(1, 0, 0, 36)
-PLHeader.BackgroundColor3 = Theme.Header
-PLHeader.BorderSizePixel = 0
-PLHeader.Parent = PlayerListFrame
-AddCorner(PLHeader, 10)
-
-local PLHeaderFix = Instance.new("Frame")
-PLHeaderFix.Size = UDim2.new(1, 0, 0, 10)
-PLHeaderFix.Position = UDim2.new(0, 0, 1, -10)
-PLHeaderFix.BackgroundColor3 = Theme.Header
-PLHeaderFix.BorderSizePixel = 0
-PLHeaderFix.Parent = PLHeader
-
-local PLTitle = Instance.new("TextLabel")
-PLTitle.Size = UDim2.new(1, -20, 1, 0)
-PLTitle.Position = UDim2.new(0, 12, 0, 0)
-PLTitle.BackgroundTransparency = 1
-PLTitle.Text = "PLAYERS (0 WHITELISTED)"
-PLTitle.TextColor3 = Theme.PrimaryCyan
-PLTitle.TextSize = 11
-PLTitle.Font = Enum.Font.GothamBold
-PLTitle.TextXAlignment = Enum.TextXAlignment.Left
-PLTitle.Parent = PLHeader
-
-local PLScroll = Instance.new("ScrollingFrame")
-PLScroll.Size = UDim2.new(1, -16, 1, -48)
-PLScroll.Position = UDim2.new(0, 8, 0, 42)
-PLScroll.BackgroundTransparency = 1
-PLScroll.BorderSizePixel = 0
-PLScroll.ScrollBarThickness = 3
-PLScroll.ScrollBarImageColor3 = Theme.PrimaryCyan
-PLScroll.Parent = PlayerListFrame
-
-local UIListLayout = Instance.new("UIListLayout")
-UIListLayout.Padding = UDim.new(0, 6)
-UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
-UIListLayout.Parent = PLScroll
-
-local function RefreshPlayerList()
-	for _, child in ipairs(PLScroll:GetChildren()) do
-		if child:IsA("TextButton") then child:Destroy() end
-	end
-
-	local allPlayers = Players:GetPlayers()
-	local whitelistedCount = 0
-	for _ in pairs(State.Whitelist) do
-		whitelistedCount = whitelistedCount + 1
-	end
-
-	PLTitle.Text = string.format("PLAYERS (%d WHITELISTED)", whitelistedCount)
-
-	for _, p in ipairs(allPlayers) do
-		local isWhitelisted = State.Whitelist[p.UserId] or false
-
-		local card = Instance.new("TextButton")
-		card.Size = UDim2.new(1, -6, 0, 36)
-		card.BackgroundColor3 = isWhitelisted and Theme.DarkCyan or Theme.Card
-		card.BorderSizePixel = 0
-		card.Text = ""
-		card.AutoButtonColor = false
-		card.Parent = PLScroll
-		AddCorner(card, 6)
-
-		local cardStroke = AddStroke(card, isWhitelisted and Theme.PrimaryCyan or Theme.Inactive, 1)
-
-		-- Avatar Thumbnail
-		local avatar = Instance.new("ImageLabel")
-		avatar.Size = UDim2.new(0, 26, 0, 26)
-		avatar.Position = UDim2.new(0, 5, 0.5, -13)
-		avatar.BackgroundTransparency = 1
-		avatar.Image = Players:GetUserThumbnailAsync(p.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size420x420)
-		avatar.Parent = card
-		AddCorner(avatar, 13)
-
-		-- Name
-		local pName = Instance.new("TextLabel")
-		pName.Size = UDim2.new(1, -75, 0, 16)
-		pName.Position = UDim2.new(0, 36, 0, 3)
-		pName.BackgroundTransparency = 1
-		pName.Text = p.DisplayName
-		pName.TextColor3 = isWhitelisted and Theme.TextPrimary or ((p == LocalPlayer) and Theme.PrimaryCyan or Theme.TextPrimary)
-		pName.TextSize = 11
-		pName.Font = Enum.Font.GothamBold
-		pName.TextXAlignment = Enum.TextXAlignment.Left
-		pName.TextTruncate = Enum.TextTruncate.AtEnd
-		pName.Parent = card
-
-		-- Username Tag
-		local pUser = Instance.new("TextLabel")
-		pUser.Size = UDim2.new(1, -75, 0, 14)
-		pUser.Position = UDim2.new(0, 36, 0, 18)
-		pUser.BackgroundTransparency = 1
-		pUser.Text = "@" .. p.Name
-		pUser.TextColor3 = isWhitelisted and Theme.TextPrimary or Theme.TextSecondary
-		pUser.TextSize = 9
-		pUser.Font = Enum.Font.Gotham
-		pUser.TextXAlignment = Enum.TextXAlignment.Left
-		pUser.TextTruncate = Enum.TextTruncate.AtEnd
-		pUser.Parent = card
-
-		-- Whitelist Tag Indicator
-		local statusTag = Instance.new("TextLabel")
-		statusTag.Size = UDim2.new(0, 32, 0, 20)
-		statusTag.Position = UDim2.new(1, -36, 0.5, -10)
-		statusTag.BackgroundTransparency = 1
-		statusTag.Text = isWhitelisted and "[X]" or "[ ]"
-		statusTag.TextColor3 = isWhitelisted and Theme.PrimaryCyan or Theme.Inactive
-		statusTag.TextSize = 10
-		statusTag.Font = Enum.Font.GothamBold
-		statusTag.TextXAlignment = Enum.TextXAlignment.Center
-		statusTag.Parent = card
-
-		-- Selection & Deselection Toggle Logic
-		card.MouseButton1Click:Connect(function()
-			if State.Whitelist[p.UserId] then
-				State.Whitelist[p.UserId] = nil -- Deselect / Un-whitelist
-			else
-				State.Whitelist[p.UserId] = true -- Select / Whitelist
-			end
-			RefreshPlayerList()
-		end)
-	end
-
-	PLScroll.CanvasSize = UDim2.new(0, 0, 0, UIListLayout.AbsoluteContentSize.Y + 10)
-end
-
--- Auto Update Player List Events
-Players.PlayerAdded:Connect(function() if PlayerListFrame.Visible then RefreshPlayerList() end end)
-Players.PlayerRemoving:Connect(function(p) 
-	State.Whitelist[p.UserId] = nil 
-	if PlayerListFrame.Visible then RefreshPlayerList() end 
-end)
-
-PlayerListBtn.MouseButton1Click:Connect(function()
-	PlayerListFrame.Visible = not PlayerListFrame.Visible
-	if PlayerListFrame.Visible then
-		PlayerListStatus.Text = "< HIDE"
-		PlayerListStatus.TextColor3 = Theme.PrimaryCyan
-		PlayerListBtnStroke.Color = Theme.PrimaryCyan
-		RefreshPlayerList()
-	else
-		PlayerListStatus.Text = "SHOW >"
-		PlayerListStatus.TextColor3 = Theme.TextSecondary
-		PlayerListBtnStroke.Color = Theme.Inactive
-	end
-end)
-
-----------------------------------------------------
 -- DRAGGING LOGIC
 ----------------------------------------------------
 local guiDragging = false
@@ -603,7 +403,7 @@ Header.InputBegan:Connect(function(input)
 		guiDragging = true
 		dragStart = input.Position
 		startPos = Frame.Position
-		
+
 		input.Changed:Connect(function()
 			if input.UserInputState == Enum.UserInputState.End then
 				guiDragging = false
@@ -646,15 +446,15 @@ local CurrentToolName = nil
 local NamecallHook = nil
 
 RunService.Heartbeat:Connect(function()
-	local viewportCenter = CurrentCamera.ViewportSize / 2
-	FOVCircle.Position = viewportCenter
+	local aimCenter = GetAimCenter()
+	FOVCircle.Position = aimCenter
 	FOVCircle.Radius = State.FOVRadius
 	FOVCircle.Visible = State.ShowFOV and (State.FOVRadius > 0)
 
 	if State.Tracers and TargetTargetPart then
 		local pos, onScreen = CurrentCamera:WorldToViewportPoint(TargetTargetPart.Position)
 		if onScreen then
-			TracerLine.From = viewportCenter
+			TracerLine.From = aimCenter
 			TracerLine.To = Vector2.new(pos.X, pos.Y)
 			TracerLine.Visible = true
 		else
@@ -668,16 +468,16 @@ end)
 -- Raycast Wall Check Function
 local function IsVisible(targetPart, targetCharacter)
 	if not LocalPlayer.Character then return false end
-	
+
 	local raycastParams = RaycastParams.new()
 	raycastParams.FilterType = Enum.RaycastFilterType.Exclude
 	raycastParams.FilterDescendantsInstances = {LocalPlayer.Character, targetCharacter}
 	raycastParams.IgnoreWater = true
-	
+
 	local origin = CurrentCamera.CFrame.Position
 	local direction = targetPart.Position - origin
 	local result = Workspace:Raycast(origin, direction, raycastParams)
-	
+
 	-- If result is nil, no wall/obstacle is blocking line of sight
 	return result == nil
 end
@@ -708,24 +508,23 @@ local function ValidateRaycastArgs(args, schema)
 	return matchCount >= schema.ArgCountRequired
 end
 
--- Target Acquisition Loop (Filters Whitelisted Players & Wall Obstacles)
+-- Target Acquisition Loop (Filters Wall Obstacles)
 RunService.RenderStepped:Connect(function()
 	if not State.Enabled then return end
-	
+
 	local closestDist = math.huge
-	local centerScreen = Vector2.new(CurrentCamera.ViewportSize.X / 2, CurrentCamera.ViewportSize.Y / 2)
+	local aimCenter = GetAimCenter()
 	TargetTargetPart = nil
 
 	for _, player in ipairs(Players:GetPlayers()) do
-		-- Skip Self AND Whitelisted Players
-		if player ~= LocalPlayer and not State.Whitelist[player.UserId] and player.Character then
+		if player ~= LocalPlayer and player.Character then
 			local targetPart = player.Character:FindFirstChild(State.TargetPart)
 			local humanoid = player.Character:FindFirstChild("Humanoid")
-			
+
 			if targetPart and humanoid and humanoid.Health > 0 then
 				local screenPos, onScreen = CurrentCamera:WorldToViewportPoint(targetPart.Position)
 				if onScreen then
-					local dist = (Vector2.new(screenPos.X, screenPos.Y) - centerScreen).Magnitude
+					local dist = (Vector2.new(screenPos.X, screenPos.Y) - aimCenter).Magnitude
 					if dist < closestDist and (State.FOVRadius == 0 or dist <= State.FOVRadius) then
 						-- Wall Check Verification
 						if not State.WallCheck or IsVisible(targetPart, player.Character) then
